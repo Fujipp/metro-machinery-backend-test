@@ -123,6 +123,50 @@ app.patch('/admin/users/:id/activate', requireAuth, requireSuperAdmin, (req, res
     return res.json({ message: 'User activated successfully' });
 });
 
+app.get('/admin/users/pending', requireAuth, requireSuperAdmin, (req, res) => {
+    const getPendingUsers = db.prepare('SELECT id, username, email FROM users WHERE is_active = 0 ORDER BY id');
+    const pendingUsers = getPendingUsers.all();
+    return res.json({ users: pendingUsers });
+});
+
+app.patch('/admin/users/:id' , requireAuth, requireSuperAdmin, (req, res) => {
+    const id = Number(req.params.id);
+    const username = req.body?.username;
+
+    if (!Number.isSafeInteger(id) || id <= 0) {
+        return res.status(400).json({ error: 'Invalid user ID' });
+    }
+
+    if (typeof username !== 'string' || username.length < 4 || username.length > 20) {
+        return res.status(400).json({ error: 'Username must be between 4 and 20 characters' });
+    }
+
+    const updateUser = db.prepare('UPDATE users SET username = ? WHERE id = ?');
+    const result = updateUser.run(username, id);
+
+    if (result.changes === 0) {
+        return res.status(404).json({ error: 'User not found' });
+    }
+
+    return res.json({ message: 'User updated successfully' });
+});
+
+app.delete('/admin/users/:id', requireAuth, requireSuperAdmin, (req, res) => {
+    const id = Number(req.params.id);
+    
+    if (!Number.isSafeInteger(id) || id <= 0) {
+        return res.status(400).json({ error: 'Invalid user ID' });
+    }
+
+    const deleteUser = db.prepare('DELETE FROM users WHERE id = ?');
+    const result = deleteUser.run(id);
+    
+    if (result.changes === 0) {
+        return res.status(404).json({ error: 'User not found' });
+    }
+    return res.status(204).end()
+});
+
 app.listen(port, (req, res) => {
     console.log(`Server is running on port ${port}`);
 });
