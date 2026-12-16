@@ -1,5 +1,5 @@
 const express = require('express');
-const { hashPassword } = require('./src/features/auth/password');
+const { hashPassword, verifyPassword } = require('./src/features/auth/password');
 const { db } = require('./src/database/connection');
 const app = express();
 const port = 3000;
@@ -56,6 +56,34 @@ app.post('/register', (req, res) => {
         return res.status(409).json({ error: 'Email already registered' });
     } 
     return res.status(201).json({ message: 'User registered successfully', username });
+});
+
+app.post('/login', (req, res) => {
+    const email = req.body?.email;
+    const password = req.body?.password;
+
+    if (typeof email !== 'string' || !email.includes('@')) {
+        return res.status(400).json({ error: 'Invalid email' });
+    }
+
+    if (typeof password !== 'string') {
+        return res.status(400).json({ error: 'Invalid password' });
+    }
+
+    const trimmedEmail = email.trim();
+    const getUser = db.prepare('SELECT * FROM users WHERE email = ?');
+    const user = getUser.get(trimmedEmail);
+
+    if (!user) {
+        return res.status(401).json({ error: 'Invalid credentials' });
+    }
+
+    const isMatch = verifyPassword(password, user.password_hash);
+    if (!isMatch) {
+        return res.status(401).json({ error: 'Invalid credentials' });
+    }
+
+    return res.status(200).json({ message: 'Login successful', username: user.username });
 });
 
 app.post('/user', (req, res) => {
