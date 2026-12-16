@@ -2,6 +2,7 @@ const express = require('express');
 const { randomBytes, createHash } = require('node:crypto');
 const { hashPassword, verifyPassword } = require('./src/features/auth/password');
 const { requireAuth } = require('./src/features/auth/require-auth');
+const { requireSuperAdmin } = require('./src/features/auth/require-super-admin');
 const { db } = require('./src/database/connection');
 const app = express();
 const port = 3000;
@@ -56,7 +57,7 @@ app.post('/register', (req, res) => {
     const result = insertUser.run(username, trimmedEmail, passwordHash);
     if (result.changes === 0) {
         return res.status(409).json({ error: 'Email already registered' });
-    } 
+    }
     return res.status(201).json({ message: 'User registered successfully', username });
 });
 
@@ -96,12 +97,30 @@ app.post('/login', (req, res) => {
         'INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)'
     );
     insertSession.run(tokenHash, user.id, expiresAt);
-    
+
     return res.status(200).json({ message: 'Login successful', username: user.username, token });
 });
 
 app.get('/me', requireAuth, (req, res) => {
     return res.json(req.user);
+});
+
+app.get('/admin/check', requireAuth, requireSuperAdmin, (req, res) => {
+    return res.json({ message: 'You are a super admin', user: req.user });
+});
+
+app.patch('/admin/users/:id/activate', requireAuth, requireSuperAdmin, (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+        return res.status(400).json({ error: 'Invalid user ID' });
+    }
+
+    const updateUser = db.prepare('UPDATE users SET is_active = 1 WHERE id = ?');
+    const result = updateUser.run(id);
+    if (result.changes === 0) {
+        return res.status(404).json({ error: 'User not found' });
+    }
+    return res.json({ message: 'User activated successfully' });
 });
 
 app.listen(port, (req, res) => {
