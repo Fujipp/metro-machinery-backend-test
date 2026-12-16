@@ -1,6 +1,7 @@
 const express = require('express');
 const { randomBytes, createHash } = require('node:crypto');
 const { hashPassword, verifyPassword } = require('./src/features/auth/password');
+const { requireAuth } = require('./src/features/auth/require-auth');
 const { db } = require('./src/database/connection');
 const app = express();
 const port = 3000;
@@ -94,15 +95,13 @@ app.post('/login', (req, res) => {
     const insertSession = db.prepare(
         'INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)'
     );
-    if (insertSession.run(tokenHash, user.id, expiresAt)) {
-        return res.status(500).json({ error: 'Failed to create session' });-
-    }
+    insertSession.run(tokenHash, user.id, expiresAt);
     
     return res.status(200).json({ message: 'Login successful', username: user.username, token });
 });
 
-app.post('/user', (req, res) => {
-    res.send(req.body);
+app.get('/me', requireAuth, (req, res) => {
+    return res.json(req.user);
 });
 
 app.listen(port, (req, res) => {

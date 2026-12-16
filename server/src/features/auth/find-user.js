@@ -5,7 +5,6 @@ function findUserByEmail(email) {
         'SELECT id, username, email, password_hash, is_active FROM users WHERE email = ?'
     );
 
-    // ลอง return ผลจาก query.get(...) ตรงนี้
     return query.get(email);
 }
 
