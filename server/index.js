@@ -1,0 +1,67 @@
+const express = require('express');
+const { hashPassword } = require('./src/features/auth/password');
+const { db } = require('./src/database/connection');
+const app = express();
+const port = 3000;
+
+app.use(express.json())
+app.get('/', (req, res) => {
+    let user = {
+        name: 'John Doe',
+        age: 30,
+        email: 'john.doe@example.com'
+    }
+    res.json(user);
+});
+
+app.get('/health', (req, res) => {
+    res.json({ status: 'ok' });
+});
+
+app.post('/register', (req, res) => {
+    const username = req.body?.username;
+    const password = req.body?.password;
+    const email = req.body?.email;
+
+
+    if (typeof username !== 'string') {
+        return res.status(400).json({ error: 'Invalid username' });
+    }
+    if (username.length < 4 || username.length > 20) {
+        return res.status(400).json({ error: 'Username must be between 4 and 20 characters' });
+    }
+
+    if (typeof password !== 'string') {
+        return res.status(400).json({ error: 'Invalid password' });
+    } if (password.length < 8) {
+        return res.status(400).json({ error: 'Password must be at least 8 characters' });
+    }
+
+    if (typeof email !== 'string' || !email.includes('@')) {
+        return res.status(400).json({ error: 'Invalid email' });
+    }
+
+    const trimmedEmail = email.trim();
+    const parts = trimmedEmail.split('@');
+    if (parts.length !== 2 || !parts[0] || !parts[1]) {
+        return res.status(400).json({ error: 'Invalid email' });
+    }
+
+    const passwordHash = hashPassword(password);
+    const insertUser = db.prepare(
+        'INSERT INTO users (username, email, password_hash) VALUES (?, ?, ?) ON CONFLICT(email) DO NOTHING;'
+    );
+    const result = insertUser.run(username, trimmedEmail, passwordHash);
+    if (result.changes === 0) {
+        return res.status(409).json({ error: 'Email already registered' });
+    } 
+    return res.status(201).json({ message: 'User registered successfully', username });
+});
+
+app.post('/user', (req, res) => {
+    res.send(req.body);
+});
+
+app.listen(port, (req, res) => {
+    console.log(`Server is running on port ${port}`);
+});

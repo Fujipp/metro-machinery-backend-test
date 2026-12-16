@@ -1,0 +1,8 @@
+CREATE TABLE users (
+    id INTEGER PRIMARY KEY,
+    username VARCHAR(255) NOT NULL,
+    email VARCHAR(255) NOT NULL UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    is_active INTEGER NOT NULL DEFAULT 0,
+    role VARCHAR(50) NOT NULL DEFAULT 'user'
+);
