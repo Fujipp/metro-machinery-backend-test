@@ -1,4 +1,5 @@
 const express = require('express');
+const { randomBytes, createHash } = require('node:crypto');
 const { hashPassword, verifyPassword } = require('./src/features/auth/password');
 const { db } = require('./src/database/connection');
 const app = express();
@@ -86,8 +87,18 @@ app.post('/login', (req, res) => {
     if (user.is_active !== 1) {
         return res.status(403).json({ error: 'User account is inactive' });
     }
+    const token = randomBytes(32).toString('hex');
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const expiresAt = Math.floor(Date.now() / 1000) + 3600;
 
-    return res.status(200).json({ message: 'Login successful', username: user.username });
+    const insertSession = db.prepare(
+        'INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)'
+    );
+    if (insertSession.run(tokenHash, user.id, expiresAt)) {
+        return res.status(500).json({ error: 'Failed to create session' });-
+    }
+    
+    return res.status(200).json({ message: 'Login successful', username: user.username, token });
 });
 
 app.post('/user', (req, res) => {
