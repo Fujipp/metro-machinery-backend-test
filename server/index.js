@@ -167,6 +167,42 @@ app.delete('/admin/users/:id', requireAuth, requireSuperAdmin, (req, res) => {
     return res.status(204).end()
 });
 
+app.post('/pages', requireAuth, (req, res) => {
+    const title = req.body?.title;
+    const userId = req.user.id;
+
+    if (typeof title !== 'string' || title == '') {
+        return res.status(400).json({ error: 'Invalid title query parameter' });
+    }
+
+    const trimmedTitle = title.trim();
+    const insertPage = db.prepare('INSERT INTO pages (title, owner_id) VALUES (?, ?)');
+    const result = insertPage.run(trimmedTitle, userId);
+    if (result.changes === 0) {
+        return res.status(500).json({ error: 'Failed to create page' });
+    }
+    return res.status(201).json({
+        id: result.lastInsertRowid,
+        title: trimmedTitle,
+        owner_id: userId,
+        is_published: 0
+    });
+});
+
+app.get('/pages', requireAuth, (req, res) => {
+    const userId = req.user.id;
+    const getPages = db.prepare('SELECT id, title, owner_id, is_published FROM pages WHERE owner_id = ? ORDER BY id DESC');
+    const getPagesAll = db.prepare('SELECT id, title, owner_id, is_published FROM pages ORDER BY id DESC');
+    const userRole = req.user.role;
+    let pages;
+    if (userRole === 'super-admin') {
+        pages = getPagesAll.all();
+    } else {
+        pages = getPages.all(userId);
+    }
+    return res.json({ pages });
+});
+
 app.listen(port, (req, res) => {
     console.log(`Server is running on port ${port}`);
 });

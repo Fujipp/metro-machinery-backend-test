@@ -1,0 +1,6 @@
+CREATE TABLE pages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    owner_id INTEGER NOT NULL REFERENCES users(id),
+    is_published INTEGER NOT NULL DEFAULT 0
+);
