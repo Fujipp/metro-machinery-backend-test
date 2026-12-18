@@ -4,6 +4,7 @@ const { hashPassword, verifyPassword } = require('./src/features/auth/password')
 const { requireAuth } = require('./src/features/auth/require-auth');
 const { requireSuperAdmin } = require('./src/features/auth/require-super-admin');
 const { db } = require('./src/database/connection');
+const { BlockList } = require('node:net');
 const app = express();
 const port = 3000;
 
@@ -171,8 +172,8 @@ app.post('/pages', requireAuth, (req, res) => {
     const title = req.body?.title;
     const userId = req.user.id;
 
-    if (typeof title !== 'string' || title == '') {
-        return res.status(400).json({ error: 'Invalid title query parameter' });
+    if (typeof title !== 'string' || title.trim() === '') {
+        return res.status(400).json({ error: 'Invalid page title' });
     }
 
     const trimmedTitle = title.trim();
@@ -190,17 +191,72 @@ app.post('/pages', requireAuth, (req, res) => {
 });
 
 app.get('/pages', requireAuth, (req, res) => {
+    const page = Number(req.query.page ?? 1);
+    const limit = Number(req.query.limit ?? 10);
+
+    if (!Number.isSafeInteger(page) || page <= 0) {
+        return res.status(400).json({ error: 'Invalid page number' });
+    }
+
+    if (!Number.isSafeInteger(limit) || limit <= 0 || limit > 100) {
+        return res.status(400).json({ error: 'Invalid limit' });
+    }
+
+    const offset = (page - 1) * limit;
     const userId = req.user.id;
-    const getPages = db.prepare('SELECT id, title, owner_id, is_published FROM pages WHERE owner_id = ? ORDER BY id DESC');
-    const getPagesAll = db.prepare('SELECT id, title, owner_id, is_published FROM pages ORDER BY id DESC');
+    const getPages = db.prepare('SELECT id, title, owner_id, is_published FROM pages WHERE owner_id = ? ORDER BY id DESC LIMIT ? OFFSET ?');
+    const countPages = db.prepare('SELECT COUNT(*) AS total FROM pages WHERE owner_id = ?');
+    const getPagesAll = db.prepare('SELECT id, title, owner_id, is_published FROM pages ORDER BY id DESC LIMIT ? OFFSET ?');
+    const countPagesAll = db.prepare('SELECT COUNT(*) AS total FROM pages');
     const userRole = req.user.role;
     let pages;
+    let total;
     if (userRole === 'super-admin') {
-        pages = getPagesAll.all();
+        total = countPagesAll.get().total;
+        pages = getPagesAll.all(limit, offset);
     } else {
-        pages = getPages.all(userId);
+        total = countPages.get(userId).total;
+        pages = getPages.all(userId, limit, offset);
     }
-    return res.json({ pages });
+    const totalPages = Math.ceil(total / limit);
+    return res.json({
+        page,
+        limit,
+        total,
+        totalPages,
+        pages
+    });
+});
+
+app.get('/pages/:id', requireAuth, (req, res) => {
+    const id = Number(req.params.id);
+    const userId = req.user.id;
+    const userRole = req.user.role;
+
+    if (id <= 0 || !Number.isSafeInteger(id)) {
+        return res.status(400).json({ error: 'Invalid page ID' });
+    }
+
+    if (!userId) {
+        return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    const getPage = db.prepare('SELECT id, title, owner_id, is_published FROM pages WHERE id = ? AND owner_id = ?');
+    const getPage_admin = db.prepare('SELECT id, title, owner_id, is_published FROM pages WHERE id = ?');
+    let responsePage;
+    let blocks = [];
+
+    if (userRole === 'super-admin') {
+        responsePage = getPage_admin.get(id);
+    } else {
+        responsePage = getPage.get(id, userId);
+    }
+
+    if (!responsePage) {
+    return res.status(404).json({ error: 'Page not found' });
+}
+
+    return res.json({...responsePage, blocks});
 });
 
 app.listen(port, (req, res) => {
