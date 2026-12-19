@@ -289,11 +289,34 @@ app.patch('/pages/:id', requireAuth, (req, res) => {
         return res.status(404).json({ error: 'Page not found' });
     }
 
+    return res.json({ message: 'Page updated successfully', id, title: trimmedTitle });
+});
+
+app.delete('/pages/:id', requireAuth, (req, res) => {
+    const id = Number(req.params.id);
+    const userId = req.user.id;
+    const userRole = req.user.role;
+
     if (id <= 0 || !Number.isSafeInteger(id)) {
+        return res.status(400).json({ error: 'Invalid page ID' });
+    }
+
+    let deletePage;
+    let result;
+
+    if (userRole === 'super-admin') {
+        deletePage = db.prepare('DELETE FROM pages WHERE id = ?');
+        result = deletePage.run(id);
+    } else {
+        deletePage = db.prepare('DELETE FROM pages WHERE id = ? AND owner_id = ?');
+        result = deletePage.run(id, userId);
+    }
+
+    if (result.changes === 0) {
         return res.status(404).json({ error: 'Page not found' });
     }
 
-    return res.json({ message: 'Page updated successfully', id, title: trimmedTitle });
+    return res.status(204).end();
 });
 
 app.listen(port, (req, res) => {
