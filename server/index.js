@@ -368,6 +368,60 @@ app.get('/public/pages/:id', (req, res) => {
     return res.json({ ...page, blocks: [] });
 });
 
+app.post('/pages/:id/share', requireAuth, (req, res) => {
+    const pageId = Number(req.params.id);
+    const userId = req.user.id;
+    const userRole = req.user.role;
+    const targetUserId = req.body?.user_id;
+    const role = req.body?.role;
+
+    if (pageId <= 0 || !Number.isSafeInteger(pageId)) {
+        return res.status(400).json({ error: 'Invalid page ID' });
+    }
+
+    if (!Number.isSafeInteger(targetUserId) || targetUserId <= 0) {
+        return res.status(400).json({ error: 'Invalid target user ID' });
+    }
+
+    if (role !== 'viewer' && role !== 'editor') {
+        return res.status(400).json({ error: 'Invalid role. Must be "viewer" or "editor"' });
+    }
+
+    const getPage = db.prepare('SELECT * FROM pages WHERE id = ?');
+    const page = getPage.get(pageId);
+    const getTargetUser = db.prepare('SELECT id FROM users WHERE id = ?');
+
+    if (!page) {
+        return res.status(404).json({ error: 'Page not found' });
+    }
+
+    if (userRole !== 'super-admin' && page.owner_id !== userId) {
+        return res.status(403).json({ error: 'You do not have permission to share this page' });
+    }
+
+    if (targetUserId === page.owner_id) {
+    return res.status(400).json({
+        error: 'Cannot share page with its owner'
+    });
+    }
+
+    const targetUser = getTargetUser.get(targetUserId);
+
+    if (!targetUser) {
+        return res.status(404).json({ error: 'Target user not found' });
+    }
+
+    if (!userId) {
+        return res.status(400).json({ error: 'Invalid user ID' });
+    }
+
+    const insertShare = db.prepare('INSERT INTO page_shares (page_id, user_id, role) VALUES (?, ?, ?) ON CONFLICT(page_id, user_id) DO UPDATE SET role = excluded.role');
+    insertShare.run(pageId, targetUserId, role);
+
+    return res.json({ message: 'Page shared successfully', page_id: pageId, user_id: targetUserId, role });
+
+});
+
 
 app.listen(port, (req, res) => {
     console.log(`Server is running on port ${port}`);
