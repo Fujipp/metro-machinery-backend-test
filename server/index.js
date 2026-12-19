@@ -241,7 +241,7 @@ app.get('/pages/:id', requireAuth, (req, res) => {
         return res.status(401).json({ error: 'Unauthorized' });
     }
 
-    const getPage = db.prepare('SELECT id, title, owner_id, is_published FROM pages WHERE id = ? AND owner_id = ?');
+    const getPage = db.prepare('SELECT p.id, p.title, p.owner_id, p.is_published, ps.role FROM pages AS p LEFT JOIN page_shares AS ps ON p.id = ps.page_id AND ps.user_id = ? WHERE p.id = ? AND (p.owner_id = ? OR ps.user_id IS NOT NULL)');
     const getPage_admin = db.prepare('SELECT id, title, owner_id, is_published FROM pages WHERE id = ?');
     let responsePage;
     let blocks = [];
@@ -249,7 +249,7 @@ app.get('/pages/:id', requireAuth, (req, res) => {
     if (userRole === 'super-admin') {
         responsePage = getPage_admin.get(id);
     } else {
-        responsePage = getPage.get(id, userId);
+        responsePage = getPage.get(userId, id, userId);
     }
 
     if (!responsePage) {
@@ -281,8 +281,8 @@ app.patch('/pages/:id', requireAuth, (req, res) => {
         updatePage = db.prepare('UPDATE pages SET title = ? WHERE id = ?');
         result = updatePage.run(trimmedTitle, id);
     } else {
-        updatePage = db.prepare('UPDATE pages SET title = ? WHERE id = ? AND owner_id = ?');
-        result = updatePage.run(trimmedTitle, id, userId);
+        updatePage = db.prepare(`UPDATE pages SET title = ? WHERE id = ? AND ( owner_id = ? OR EXISTS ( SELECT 1 FROM page_shares WHERE page_id = pages.id AND user_id = ? AND role = 'editor'))`);
+        result = updatePage.run(trimmedTitle, id, userId, userId);
     }
 
     if (result.changes === 0) {
