@@ -204,8 +204,8 @@ app.get('/pages', requireAuth, (req, res) => {
 
     const offset = (page - 1) * limit;
     const userId = req.user.id;
-    const getPages = db.prepare('SELECT id, title, owner_id, is_published FROM pages WHERE owner_id = ? ORDER BY id DESC LIMIT ? OFFSET ?');
-    const countPages = db.prepare('SELECT COUNT(*) AS total FROM pages WHERE owner_id = ?');
+    const getPages = db.prepare('SELECT p.id, p.title, p.owner_id, p.is_published FROM pages AS p LEFT JOIN page_shares AS ps ON p.id = ps.page_id AND ps.user_id = ?  WHERE p.owner_id = ? OR ps.user_id IS NOT NULL ORDER BY p.id DESC LIMIT ? OFFSET ?');
+    const countPages = db.prepare('SELECT COUNT(*) AS total FROM pages AS p LEFT JOIN page_shares AS ps ON p.id = ps.page_id AND ps.user_id = ? WHERE p.owner_id = ? OR ps.user_id IS NOT NULL');
     const getPagesAll = db.prepare('SELECT id, title, owner_id, is_published FROM pages ORDER BY id DESC LIMIT ? OFFSET ?');
     const countPagesAll = db.prepare('SELECT COUNT(*) AS total FROM pages');
     const userRole = req.user.role;
@@ -215,8 +215,8 @@ app.get('/pages', requireAuth, (req, res) => {
         total = countPagesAll.get().total;
         pages = getPagesAll.all(limit, offset);
     } else {
-        total = countPages.get(userId).total;
-        pages = getPages.all(userId, limit, offset);
+        total = countPages.get(userId, userId).total;
+        pages = getPages.all(userId, userId, limit, offset);
     }
     const totalPages = Math.ceil(total / limit);
     return res.json({
