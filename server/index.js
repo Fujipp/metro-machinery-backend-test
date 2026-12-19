@@ -259,6 +259,43 @@ app.get('/pages/:id', requireAuth, (req, res) => {
     return res.json({...responsePage, blocks});
 });
 
+app.patch('/pages/:id', requireAuth, (req, res) => {
+    const id = Number(req.params.id);
+    const userId = req.user.id;
+    const userRole = req.user.role;
+    const title = req.body?.title;
+
+    if (id <= 0 || !Number.isSafeInteger(id)) {
+        return res.status(400).json({ error: 'Invalid page ID' });
+    }
+
+    if (typeof title !== 'string' || title.trim() === '') {
+        return res.status(400).json({ error: 'Invalid page title' });
+    }
+
+    const trimmedTitle = title.trim();
+    let updatePage;
+    let result;
+
+    if (userRole === 'super-admin') {
+        updatePage = db.prepare('UPDATE pages SET title = ? WHERE id = ?');
+        result = updatePage.run(trimmedTitle, id);
+    } else {
+        updatePage = db.prepare('UPDATE pages SET title = ? WHERE id = ? AND owner_id = ?');
+        result = updatePage.run(trimmedTitle, id, userId);
+    }
+
+    if (result.changes === 0) {
+        return res.status(404).json({ error: 'Page not found' });
+    }
+
+    if (id <= 0 || !Number.isSafeInteger(id)) {
+        return res.status(404).json({ error: 'Page not found' });
+    }
+
+    return res.json({ message: 'Page updated successfully', id, title: trimmedTitle });
+});
+
 app.listen(port, (req, res) => {
     console.log(`Server is running on port ${port}`);
 });
