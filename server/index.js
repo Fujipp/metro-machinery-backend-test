@@ -319,6 +319,56 @@ app.delete('/pages/:id', requireAuth, (req, res) => {
     return res.status(204).end();
 });
 
+app.patch('/pages/:id/publish', requireAuth, (req, res) => {
+    const id = Number(req.params.id);
+    const userId = req.user.id;
+    const userRole = req.user.role;
+    const isPublished = req.body?.is_published;
+
+    if (id <= 0 || !Number.isSafeInteger(id)) {
+        return res.status(400).json({ error: 'Invalid page ID' });
+    }
+
+    if (typeof isPublished !== 'boolean') {
+        return res.status(400).json({ error: 'Invalid is_published value' });
+    }
+
+    let updatePage;
+    let result;
+
+    if (userRole === 'super-admin') {
+        updatePage = db.prepare('UPDATE pages SET is_published = ? WHERE id = ?');
+        result = updatePage.run(isPublished ? 1 : 0, id);
+    } else {
+        updatePage = db.prepare('UPDATE pages SET is_published = ? WHERE id = ? AND owner_id = ?');
+        result = updatePage.run(isPublished ? 1 : 0, id, userId);
+    }
+
+    if (result.changes === 0) {
+        return res.status(404).json({ error: 'Page not found' });
+    }
+
+    return res.json({ message: 'Page publish status updated successfully', id, is_published: isPublished });
+});
+
+app.get('/public/pages/:id', (req, res) => {
+    const id = Number(req.params.id);
+
+    if (id <= 0 || !Number.isSafeInteger(id)) {
+        return res.status(400).json({ error: 'Invalid page ID' });
+    }
+
+    const getPage = db.prepare('SELECT id, title, owner_id, is_published FROM pages WHERE id = ? AND is_published = 1');
+    const page = getPage.get(id);
+
+    if (!page) {
+        return res.status(404).json({ error: 'Page not found or not published' });
+    }
+
+    return res.json({ ...page, blocks: [] });
+});
+
+
 app.listen(port, (req, res) => {
     console.log(`Server is running on port ${port}`);
 });
