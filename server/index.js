@@ -9,7 +9,7 @@ const blockRoutes = require('./src/features/blocks/routes');
 const { readTree } = require('./src/features/blocks/store');
 const { searchBlocks } = require('./src/features/blocks/search');
 const app = express();
-const port = 3000;
+const port = Number(process.env.PORT || 3000);
 
 app.use(express.json());
 app.get('/openapi.json', (req, res) => res.json(openapi));
@@ -322,7 +322,15 @@ app.post('/pages/:id/share', requireAuth, (req, res) => {
 app.use(blockRoutes);
 
 if (require.main === module) {
-    app.listen(port, () => {
+    const { seed, localKey } = require('./src/database/seed');
+    if (process.env.SEED_LOCAL_DEMO === '1') {
+        const directory = require('node:path').dirname(process.env.BLOCK_PAGES_DB);
+        seed(db, process.env.TEST_ACCOUNT_KEY || localKey(directory), directory);
+    } else if (process.env.TEST_ACCOUNT_KEY) {
+        seed(db, process.env.TEST_ACCOUNT_KEY);
+    }
+
+    app.listen(port, '0.0.0.0', () => {
         console.log(`Server is running on port ${port}`);
     });
 }

@@ -1,0 +1,17 @@
+services:
+  api:
+    build: .
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      TEST_ACCOUNT_KEY: "${TEST_ACCOUNT_KEY:-}"
+      SEED_LOCAL_DEMO: "1"
+    volumes:
+      - block-data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r => process.exit(r.ok ? 0 : 1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+volumes:
+  block-data:

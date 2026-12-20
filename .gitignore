@@ -10,3 +10,6 @@ node_modules/
 *.db-wal
 *.db-shm
 *.db-journal
+
+# Generated test logins
+/test-accounts.csv
