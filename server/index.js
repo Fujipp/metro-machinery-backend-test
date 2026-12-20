@@ -4,7 +4,8 @@ const { hashPassword, verifyPassword } = require('./src/features/auth/password')
 const { requireAuth } = require('./src/features/auth/require-auth');
 const { requireSuperAdmin } = require('./src/features/auth/require-super-admin');
 const { db } = require('./src/database/connection');
-const { BlockList } = require('node:net');
+const blockRoutes = require('./src/features/blocks/routes');
+const { readTree } = require('./src/features/blocks/store');
 const app = express();
 const port = 3000;
 
@@ -130,7 +131,7 @@ app.get('/admin/users/pending', requireAuth, requireSuperAdmin, (req, res) => {
     return res.json({ users: pendingUsers });
 });
 
-app.patch('/admin/users/:id' , requireAuth, requireSuperAdmin, (req, res) => {
+app.patch('/admin/users/:id', requireAuth, requireSuperAdmin, (req, res) => {
     const id = Number(req.params.id);
     const username = req.body?.username;
 
@@ -154,14 +155,14 @@ app.patch('/admin/users/:id' , requireAuth, requireSuperAdmin, (req, res) => {
 
 app.delete('/admin/users/:id', requireAuth, requireSuperAdmin, (req, res) => {
     const id = Number(req.params.id);
-    
+
     if (!Number.isSafeInteger(id) || id <= 0) {
         return res.status(400).json({ error: 'Invalid user ID' });
     }
 
     const deleteUser = db.prepare('DELETE FROM users WHERE id = ?');
     const result = deleteUser.run(id);
-    
+
     if (result.changes === 0) {
         return res.status(404).json({ error: 'User not found' });
     }
@@ -244,7 +245,6 @@ app.get('/pages/:id', requireAuth, (req, res) => {
     const getPage = db.prepare('SELECT p.id, p.title, p.owner_id, p.is_published, ps.role FROM pages AS p LEFT JOIN page_shares AS ps ON p.id = ps.page_id AND ps.user_id = ? WHERE p.id = ? AND (p.owner_id = ? OR ps.user_id IS NOT NULL)');
     const getPage_admin = db.prepare('SELECT id, title, owner_id, is_published FROM pages WHERE id = ?');
     let responsePage;
-    let blocks = [];
 
     if (userRole === 'super-admin') {
         responsePage = getPage_admin.get(id);
@@ -253,10 +253,10 @@ app.get('/pages/:id', requireAuth, (req, res) => {
     }
 
     if (!responsePage) {
-    return res.status(404).json({ error: 'Page not found' });
-}
+        return res.status(404).json({ error: 'Page not found' });
+    }
 
-    return res.json({...responsePage, blocks});
+    return res.json({ ...responsePage, blocks: readTree(id) });
 });
 
 app.patch('/pages/:id', requireAuth, (req, res) => {
@@ -365,7 +365,7 @@ app.get('/public/pages/:id', (req, res) => {
         return res.status(404).json({ error: 'Page not found or not published' });
     }
 
-    return res.json({ ...page, blocks: [] });
+    return res.json({ ...page, blocks: readTree(id) });
 });
 
 app.post('/pages/:id/share', requireAuth, (req, res) => {
@@ -400,9 +400,9 @@ app.post('/pages/:id/share', requireAuth, (req, res) => {
     }
 
     if (targetUserId === page.owner_id) {
-    return res.status(400).json({
-        error: 'Cannot share page with its owner'
-    });
+        return res.status(400).json({
+            error: 'Cannot share page with its owner'
+        });
     }
 
     const targetUser = getTargetUser.get(targetUserId);
@@ -422,7 +422,12 @@ app.post('/pages/:id/share', requireAuth, (req, res) => {
 
 });
 
+app.use(blockRoutes);
 
-app.listen(port, (req, res) => {
-    console.log(`Server is running on port ${port}`);
-});
+if (require.main === module) {
+    app.listen(port, () => {
+        console.log(`Server is running on port ${port}`);
+    });
+}
+
+module.exports = app;

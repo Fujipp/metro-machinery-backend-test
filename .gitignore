@@ -5,3 +5,8 @@ node_modules/
 !.env.example
 
 .DS_Store
+# SQLite databases and sidecar files
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
