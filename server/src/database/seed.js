@@ -12,7 +12,7 @@ function accountsFor(key) {
         const number = admin ? index + 1 : index - 1;
         const username = (admin ? 'bp-admin' : 'bp-user') + String(number).padStart(2, '0');
         const email = username + '@example.com';
-        // The same private key reproduces the local logins on a fresh Railway volume.
+        // The same private key reproduces the local logins in a new database.
         const password = createHmac('sha256', key).update(email).digest('base64url').slice(0, 24);
         return { username, email, password, role: admin ? 'super-admin' : 'user', active: Number(admin || number > 10) };
     });
@@ -29,13 +29,15 @@ function seed(db, key, directory) {
             throw new Error('This database was seeded with another TEST_ACCOUNT_KEY. Use the original key.');
         }
         if (!previous) {
-            const insert = db.prepare(`
+            // A single insert avoids 22 separate round trips to a remote primary.
+            const placeholders = accounts.map(() => '(?, ?, ?, ?, ?)').join(', ');
+            const values = accounts.flatMap(account => [
+                account.username, account.email, hashPassword(account.password), account.role, account.active
+            ]);
+            db.prepare(`
                 INSERT INTO users (username, email, password_hash, role, is_active)
-                VALUES (?, ?, ?, ?, ?)
-            `);
-            for (const account of accounts) {
-                insert.run(account.username, account.email, hashPassword(account.password), account.role, account.active);
-            }
+                VALUES ${placeholders}
+            `).run(...values);
             db.prepare('INSERT INTO demo_seed VALUES (1, ?)').run(fingerprint);
         }
         db.exec('COMMIT');

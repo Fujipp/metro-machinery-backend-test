@@ -8,6 +8,7 @@ const { db } = require('./src/database/connection');
 const blockRoutes = require('./src/features/blocks/routes');
 const { readTree } = require('./src/features/blocks/store');
 const { searchBlocks } = require('./src/features/blocks/search');
+const { subscribe, notifyPage } = require('./src/features/blocks/events');
 const app = express();
 const port = Number(process.env.PORT || 3000);
 
@@ -119,6 +120,8 @@ app.get('/pages', requireAuth, paginate, (req, res) => {
     });
 });
 
+app.get('/pages/:id/events', requireAuth, subscribe);
+
 app.get('/pages/:id', requireAuth, (req, res) => {
     const id = Number(req.params.id);
     const userId = req.user.id;
@@ -179,6 +182,7 @@ app.patch('/pages/:id', requireAuth, (req, res) => {
         return res.status(404).json({ error: 'Page not found' });
     }
 
+    notifyPage(id, 'rename');
     return res.json({ message: 'Page updated successfully', id, title: trimmedTitle });
 });
 
@@ -206,6 +210,7 @@ app.delete('/pages/:id', requireAuth, (req, res) => {
         return res.status(404).json({ error: 'Page not found' });
     }
 
+    notifyPage(id, 'delete');
     return res.status(204).end();
 });
 
@@ -238,6 +243,7 @@ app.patch('/pages/:id/publish', requireAuth, (req, res) => {
         return res.status(404).json({ error: 'Page not found' });
     }
 
+    notifyPage(id, 'publish');
     return res.json({ message: 'Page publish status updated successfully', id, is_published: isPublished });
 });
 
@@ -315,6 +321,7 @@ app.post('/pages/:id/share', requireAuth, (req, res) => {
     const insertShare = db.prepare('INSERT INTO page_shares (page_id, user_id, role) VALUES (?, ?, ?) ON CONFLICT(page_id, user_id) DO UPDATE SET role = excluded.role');
     insertShare.run(pageId, targetUserId, role);
 
+    notifyPage(pageId, 'share');
     return res.json({ message: 'Page shared successfully', page_id: pageId, user_id: targetUserId, role });
 
 });

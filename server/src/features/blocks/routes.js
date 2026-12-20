@@ -5,10 +5,11 @@ const { requireAuth } = require('../auth/require-auth');
 const { check, validId, validateData, parseUpload, BlockError } = require('./validation');
 const { readBlock, requirePage, record, checkParent, positionFor, moveBlock, changeTrash } = require('./store');
 
+const { notifyPage } = require('./events');
 const router = express.Router();
 
 // Lock before reading the version. Keep asynchronous file processing outside the transaction.
-function write(status, operation) {
+function write(status, action, operation) {
     return (req, res) => {
         let result;
         db.exec('BEGIN IMMEDIATE');
@@ -18,6 +19,10 @@ function write(status, operation) {
         } catch (error) {
             db.exec('ROLLBACK');
             throw error;
+        }
+        notifyPage(result.page_id, action);
+        if (req.sourcePageId && req.sourcePageId !== result.page_id) {
+            notifyPage(req.sourcePageId, action);
         }
         return res.status(status).json(result);
     };
@@ -54,7 +59,7 @@ function saveImage(file, id, url) {
     `).run(url.split('/').at(-1), id, file.mimetype, file.buffer);
 }
 
-router.post('/pages/:id/blocks', requireAuth, parseUpload, write(201, (req, body) => {
+router.post('/pages/:id/blocks', requireAuth, parseUpload, write(201, 'block.create', (req, body) => {
     const pageId = validId(Number(req.params.id));
     requirePage(pageId, req.user);
     const { type, parent_id: parentId = null } = body;
@@ -70,7 +75,7 @@ router.post('/pages/:id/blocks', requireAuth, parseUpload, write(201, (req, body
     return record(result.lastInsertRowid, req.user, 'create');
 }));
 
-router.patch('/blocks/:id', requireAuth, parseUpload, write(200, (req, body) => {
+router.patch('/blocks/:id', requireAuth, parseUpload, write(200, 'block.update', (req, body) => {
     const block = editable(req, body);
     check(body.type === undefined || body.type === block.type, 'Cannot change block type');
     const url = imageFor(req, block.type, block.data);
@@ -82,15 +87,17 @@ router.patch('/blocks/:id', requireAuth, parseUpload, write(200, (req, body) => 
     return record(block.id, req.user, 'update', block);
 }));
 
-router.patch('/blocks/:id/move', requireAuth, write(200, (req, body) => {
-    return moveBlock(editable(req, body), body, req.user);
+router.patch('/blocks/:id/move', requireAuth, write(200, 'block.move', (req, body) => {
+    const block = editable(req, body);
+    req.sourcePageId = block.page_id;
+    return moveBlock(block, body, req.user);
 }));
 
-router.delete('/blocks/:id', requireAuth, write(200, (req, body) => {
+router.delete('/blocks/:id', requireAuth, write(200, 'block.delete', (req, body) => {
     return changeTrash(editable(req, body), req.user, false);
 }));
 
-router.post('/blocks/:id/restore', requireAuth, write(200, (req, body) => {
+router.post('/blocks/:id/restore', requireAuth, write(200, 'block.restore', (req, body) => {
     return changeTrash(editable(req, body, true), req.user, true);
 }));
 

@@ -13,6 +13,7 @@ function requireAuth(req, res, next) {
     if (!session) {
         return res.status(401).json({ error: 'Unauthorized' });
     }
+    req.sessionHash = tokenHash;
     req.user = session;
     next();
 }

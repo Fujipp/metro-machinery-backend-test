@@ -75,9 +75,24 @@ test('Swagger and complete HTTP flow from registration to cleanup', async t => {
     await call('GET', path, 404, member);
     await call('GET', '/public' + path, 404);
     const share = role => call('POST', path + '/share', 200, owner, { user_id: accounts.member.id, role });
+    await call('GET', path + '/events', 404, member);
     await share('viewer');
+    const stream = await fetch(base + path + '/events', {
+        headers: { Authorization: 'Bearer ' + member }, signal: AbortSignal.timeout(5000)
+    });
+    assert.equal(stream.status, 200);
+    assert.match(stream.headers.get('content-type'), /text\/event-stream/);
+    remaining.delete('get /pages/{id}/events');
+    const reader = stream.body.getReader();
+    await reader.read();
     assert.equal((await call('GET', '/pages?page=1&limit=1', 200, member)).total, 1);
     await call('PATCH', path, 404, member, { title: 'Forbidden' });
+    await share('editor');
+    const event = await reader.read();
+    assert.match(Buffer.from(event.value).toString(), /event: page-change.*"action":"share"/s);
+    db.prepare('DELETE FROM page_shares WHERE user_id = ? AND page_id = ?').run(accounts.member.id, page.id);
+    await call('PATCH', path, 200, owner, { title: 'Owner only' });
+    assert.equal((await reader.read()).done, true);
     await share('editor');
     await call('PATCH', path, 200, member, { title: 'Shared' });
     const create = body => call('POST', path + '/blocks', 201, member, body);

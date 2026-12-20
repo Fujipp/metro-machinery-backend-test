@@ -136,6 +136,10 @@ operation('Pages', 'get', '/pages', 'ดูหน้าที่เข้าถ�
 operation('Pages', 'post', '/pages', 'สร้างหน้าใหม่', {
     body: json(object({ title })), status: 201, response: ref('Page'), errors: [400]
 });
+operation('Pages', 'get', '/pages/{id}/events', 'รับการเปลี่ยนแปลงผ่าน SSE', {
+    description: 'ใช้ curl -N พร้อม Bearer token เพื่อเปิด stream แล้วโหลดหน้าอีกครั้งเมื่อได้รับ event page-change การเชื่อมต่อจะเปิดค้างไว้',
+    content: { 'text/event-stream': { schema: string } }, errors: [400, 404]
+});
 operation('Pages', 'get', '/pages/{id}', 'อ่านหน้าพร้อม Block ทั้งต้นไม้', {
     response: ref('PageTree'), errors: [400, 404]
 });

@@ -46,7 +46,7 @@ router.patch('/:id', (req, res) => {
         if (!result.changes) return res.status(404).json({ error: 'User not found' });
         res.json({ message: 'User updated successfully' });
     } catch (error) {
-        if (error.errcode === 2067) return res.status(409).json({ error: 'Email already registered' });
+        if (error.errcode === 2067 || error.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).json({ error: 'Email already registered' });
         throw error;
     }
 });

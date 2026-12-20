@@ -13,3 +13,9 @@ node_modules/
 
 # Generated test logins
 /test-accounts.csv
+
+# libSQL replica metadata
+turso-*.db*
+
+# Private handoff with demo credentials
+/SUBMISSION.private.md
