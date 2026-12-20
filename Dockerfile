@@ -1,5 +1,11 @@
 FROM node:24-bookworm-slim
 
+# libSQL uses the system trust store for TLS connections to Turso.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && test -s /etc/ssl/certs/ca-certificates.crt \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 COPY server/package.json server/package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
